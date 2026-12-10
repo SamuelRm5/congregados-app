@@ -64,6 +64,10 @@ cd backend && npm run test:e2e     # E2E tests (jest-e2e.json config)
 - `backend/sql/drop-legacy-tables.sql` removes the tables of retired modules (run once per database, manually)
 - `backend/sql/add-prayer-excluded.sql` adds the `excluded` column (needed in production, where synchronize is off)
 
+## Production Server
+
+Read `docs/SERVIDOR.md` before any work on production: how to SSH into the server from Windows, the other apps sharing it, Congregados' PM2/nginx/MySQL setup, backups, deploy steps and known incidents. The file is local-only (listed in `.git/info/exclude`, never pushed); if it is missing on this machine, ask the user instead of guessing.
+
 ## Skills (`.claude/skills/`)
 
 ### `vercel-react-best-practices`
