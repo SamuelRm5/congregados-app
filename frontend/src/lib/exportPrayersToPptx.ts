@@ -1,5 +1,5 @@
 import pptxgen from 'pptxgenjs';
-import coverImageUrl from '../assets/portada-oracion.png';
+import { createSlideBackground } from './pptxBackground';
 
 export interface PrayerForPptx {
   id: number;
@@ -11,48 +11,47 @@ export interface PrayerForPptx {
 }
 
 // ==========================================
-// ⚙️ CONFIGURACIÓN GLOBAL DE LA PRESENTACIÓN
-// Puedes modificar estos valores fácilmente.
+// CONFIGURACIÓN GLOBAL DE LA PRESENTACIÓN
 // ==========================================
-const SLIDE_LAYOUT = 'LAYOUT_4x3' as const; // Opciones: 'LAYOUT_4x3', 'LAYOUT_16x9', etc.
+const SLIDE_LAYOUT = 'LAYOUT_4x3' as const;
 const SLIDE_W = 10; // Pulgadas (4:3)
-const SLIDE_H = 7.5; // Pulgadas (4:3)
-const COVER_ASPECT_BOX = 1; // Proporción 1:1 de la imagen de portada (cuadrada)
+const SLIDE_H = 7.5;
 
-const FONT_SIZE_BODY = 25; // Tamaño de fuente máximo para el texto de las oraciones
-const FONT_SIZE_BODY_MIN = 14; // Mínimo absoluto (sólo para grupos de 1 ó 2)
-const FONT_SIZE_COMFORT = 18; // Con 3 oraciones no se baja de aquí: si no, van 2
-const FONT_SIZE_BADGE = 10; // Tamaño de fuente para la insignia (Petición / Agradecimiento)
+// Fuentes presentes en Windows y Mac con Office: el archivo se abre en el
+// computador de la proyección, que puede no tener fuentes web instaladas
+const FONT_TITLE = 'Georgia';
+const FONT_BODY = 'Calibri';
 
-// Geometría de las tarjetas
-const MARGIN_X = 0.7;
-const CARD_W = SLIDE_W - MARGIN_X * 2;
-const CARD_PAD_X = 0.45; // Aire lateral dentro de la tarjeta
-const CARD_PAD_TOP = 0.3; // Espacio reservado para la insignia sobre el borde
-const CARD_PAD_BOTTOM = 0.26;
-const CARD_MIN_H = 0.9; // Ninguna tarjeta baja de esta altura
-const CARD_GAP = 0.26; // Separación vertical entre tarjetas
-const TEXT_W = CARD_W - CARD_PAD_X * 2;
+const COLOR_TEXT = '1E293B'; // Navy
+const COLOR_MUTED = '64748B'; // Slate
+const COLOR_ACCENT = 'D4A853'; // Ámbar
 
-// Área útil vertical (toda la diapositiva, sin encabezado)
-const CONTENT_TOP = 0.55;
-const CONTENT_BOTTOM = SLIDE_H - 0.4;
+const FONT_SIZE_BODY = 34; // Tamaño máximo del texto de las oraciones
+const FONT_SIZE_BODY_MIN = 20; // Mínimo absoluto (solo para grupos de 1 o 2)
+const FONT_SIZE_COMFORT = 26; // Con 3 oraciones no se baja de aquí: si no, van 2
+
+// Área de texto: márgenes amplios, sin tarjetas
+const MARGIN_X = 0.85;
+const TEXT_W = SLIDE_W - MARGIN_X * 2;
+const CONTENT_TOP = 0.65;
+const CONTENT_BOTTOM = SLIDE_H - 0.65;
 const CONTENT_H = CONTENT_BOTTOM - CONTENT_TOP;
 
-const TARGET_PER_SLIDE = 3; // Objetivo: 3 oraciones por diapositiva
-const STRETCH_RATIO = 0.3; // Cuánto puede crecer una tarjeta para repartir el espacio sobrante
+// Separación entre oraciones: crece con el espacio libre hasta GAP_MAX
+const GAP_MIN = 0.45;
+const GAP_MAX = 0.9;
+const SEPARATOR_W = 0.55;
+const SEPARATOR_OFFSET = 0.12;
 
-// Métricas aproximadas de texto (ancho medio de carácter e interlineado).
-// CHAR_WIDTH_RATIO se calibró midiendo el render real en PowerPoint (~0.44) y se
-// dejó algo por encima para absorber el corte por palabras completas.
-const CHAR_WIDTH_RATIO = 0.47;
-const LINE_HEIGHT_RATIO = 1.25;
+const TARGET_PER_SLIDE = 3;
+
+// Métricas aproximadas de texto. CHAR_WIDTH_RATIO es algo generoso para
+// Calibri (~0.42 real) y absorbe el corte por palabras completas.
+const CHAR_WIDTH_RATIO = 0.45;
+const LINE_HEIGHT_RATIO = 1.2;
 const PARAGRAPH_GAP = 0.08;
-
-const TYPE_LABELS: Record<string, string> = {
-  THANKSGIVING: 'AGRADECIMIENTO',
-  REQUEST: 'PETICIÓN',
-};
+// Margen interno del cuadro de texto de PowerPoint (arriba + abajo)
+const TEXT_BOX_PAD = 0.1;
 
 function getPrayerText(prayer: PrayerForPptx): string {
   if (prayer.formattedBody && prayer.formattedBody !== 'SIN COHERENCIA') {
@@ -61,7 +60,7 @@ function getPrayerText(prayer: PrayerForPptx): string {
   return prayer.body;
 }
 
-/** Alto estimado (en pulgadas) que ocupa un texto dentro de la tarjeta. */
+/** Alto estimado (en pulgadas) del cuadro que ocupa un texto. */
 function measureTextHeight(text: string, fontSize: number): number {
   const charsPerLine = Math.max(
     12,
@@ -75,23 +74,13 @@ function measureTextHeight(text: string, fontSize: number): number {
     lines += Math.max(1, Math.ceil(paragraph.trim().length / charsPerLine));
   }
 
-  return lines * lineHeight + (paragraphs.length - 1) * PARAGRAPH_GAP;
+  return lines * lineHeight + (paragraphs.length - 1) * PARAGRAPH_GAP + TEXT_BOX_PAD;
 }
 
-/**
- * Alto natural de la tarjeta: sólo el texto más su relleno. No se limita al alto
- * de la diapositiva a propósito: así `fitFontSizeForGroup` detecta que el texto
- * se desborda y reduce la fuente en vez de dar por buena una tarjeta imposible.
- */
-function measureCardHeight(text: string, fontSize: number): number {
-  const raw = measureTextHeight(text, fontSize) + CARD_PAD_TOP + CARD_PAD_BOTTOM;
-  return Math.max(CARD_MIN_H, raw);
-}
-
-/** Alto total que ocupa un grupo de textos (tarjetas + separaciones) a una fuente dada. */
+/** Alto total de un grupo de textos con la separación mínima. */
 function measureGroupHeight(texts: string[], fontSize: number): number {
-  const cards = texts.reduce((sum, text) => sum + measureCardHeight(text, fontSize), 0);
-  return cards + CARD_GAP * (texts.length - 1);
+  const blocks = texts.reduce((sum, text) => sum + measureTextHeight(text, fontSize), 0);
+  return blocks + GAP_MIN * (texts.length - 1);
 }
 
 /**
@@ -106,7 +95,7 @@ function fitFontSizeForGroup(texts: string[]): number | null {
 }
 
 /** Fuente definitiva de una diapositiva: la que quepa, o el mínimo como último recurso. */
-export function resolveSlideFontSize(texts: string[]): number {
+function resolveSlideFontSize(texts: string[]): number {
   return fitFontSizeForGroup(texts) ?? FONT_SIZE_BODY_MIN;
 }
 
@@ -114,25 +103,24 @@ export function resolveSlideFontSize(texts: string[]): number {
  * Agrupa las oraciones por diapositiva con esta prioridad:
  * 1. 3 oraciones por lámina (objetivo), siempre que la letra no baje de
  *    FONT_SIZE_COMFORT.
- * 2. 2 si las 3 sólo caben con una letra demasiado pequeña.
- * 3. 1 sólo cuando no queda ninguna otra oración para acompañarla (o cuando dos
+ * 2. 2 si las 3 solo caben con una letra demasiado pequeña.
+ * 3. 1 solo cuando no queda ninguna otra oración para acompañarla (o cuando dos
  *    juntas no caben de ninguna forma).
  * Además nunca deja una oración huérfana al final: si el corte dejaría una sola
  * en la última lámina, reparte (p. ej. 4 restantes → 2 + 2 en vez de 3 + 1).
  */
-export function groupPrayersForSlides(prayers: PrayerForPptx[]): PrayerForPptx[][] {
+function groupPrayersForSlides(prayers: PrayerForPptx[]): PrayerForPptx[][] {
   const slides: PrayerForPptx[][] = [];
   let index = 0;
 
   while (index < prayers.length) {
     const remaining = prayers.length - index;
-    // Sólo se reparte para evitar huérfanas si el grupo sigue teniendo 2+ (nunca
+    // Solo se reparte para evitar huérfanas si el grupo sigue teniendo 2+ (nunca
     // se baja a 1 por esta regla: una lámina sola es siempre el último recurso).
     const avoidOrphan = (n: number) => (n >= 3 && remaining - n === 1 ? n - 1 : n);
 
     let size = avoidOrphan(Math.min(TARGET_PER_SLIDE, remaining));
 
-    // Reduce el grupo hasta que quepa con un tamaño de letra legible.
     while (size > 1) {
       const texts = prayers.slice(index, index + size).map(getPrayerText);
       const fontSize = fitFontSizeForGroup(texts);
@@ -149,71 +137,184 @@ export function groupPrayersForSlides(prayers: PrayerForPptx[]): PrayerForPptx[]
 }
 
 /**
- * Calcula alturas finales: parte del alto natural y reparte el espacio sobrante
- * de forma proporcional (hasta STRETCH_RATIO), dejando el resto como aire para
- * centrar el bloque verticalmente.
+ * Posición vertical de cada bloque: el espacio libre se reparte primero
+ * agrandando la separación (hasta GAP_MAX) y el resto centra el grupo.
  */
-function layoutSlideCards(
+function layoutSlideBlocks(
   texts: string[],
   fontSize: number,
-): { heights: number[]; startY: number } {
-  const natural = texts.map((text) => measureCardHeight(text, fontSize));
-  const gaps = CARD_GAP * (texts.length - 1);
-  const available = CONTENT_H - gaps;
-  const totalNatural = natural.reduce((sum, h) => sum + h, 0);
-  const leftover = available - totalNatural;
+): { heights: number[]; tops: number[]; gap: number } {
+  const heights = texts.map((text) => measureTextHeight(text, fontSize));
+  const totalText = heights.reduce((sum, h) => sum + h, 0);
+  const gapsCount = texts.length - 1;
 
-  if (totalNatural <= 0) {
-    return { heights: natural, startY: CONTENT_TOP };
+  let gap = GAP_MIN;
+  let scale = 1;
+  const free = CONTENT_H - totalText;
+
+  if (free < GAP_MIN * gapsCount) {
+    // No cabe ni al mínimo de fuente: se comprime y PowerPoint encoge el
+    // texto sobrante (`fit: 'shrink'`)
+    scale = (CONTENT_H - GAP_MIN * gapsCount) / totalText;
+  } else if (gapsCount > 0) {
+    gap = Math.min(GAP_MAX, free / (gapsCount + 2));
   }
 
-  // No cabe ni al mínimo de fuente: se ajusta proporcionalmente y PowerPoint
-  // encoge el texto sobrante (`fit: 'shrink'`).
-  if (leftover < 0) {
-    const scale = available / totalNatural;
-    return { heights: natural.map((h) => h * scale), startY: CONTENT_TOP };
-  }
+  const scaled = heights.map((h) => h * scale);
+  const used = scaled.reduce((sum, h) => sum + h, 0) + gap * gapsCount;
+  let y = CONTENT_TOP + Math.max(0, (CONTENT_H - used) / 2);
 
-  const stretch = Math.min(leftover, totalNatural * STRETCH_RATIO);
-  const heights = natural.map((h) => h + (h / totalNatural) * stretch);
-  const startY = CONTENT_TOP + (leftover - stretch) / 2;
+  const tops = scaled.map((h) => {
+    const top = y;
+    y += h + gap;
+    return top;
+  });
 
-  return { heights, startY };
+  return { heights: scaled, tops, gap };
 }
 
-/** Carga la portada como data URI (pptxgenjs la incrusta en el archivo .pptx). */
-async function loadCoverImage(): Promise<string | null> {
-  try {
-    const response = await fetch(coverImageUrl);
-    if (!response.ok) return null;
-    const blob = await response.blob();
-
-    return await new Promise<string | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
-  } catch {
-    return null;
-  }
-}
-
-const formatDateSpan = (prayers: PrayerForPptx[]): string => {
-  if (prayers.length === 0) return new Date().toLocaleDateString('es-CO');
+const formatCoverDate = (prayers: PrayerForPptx[]): string => {
   // Llegan en orden de creación: la fecha de portada es la de la más reciente
-  const dateStr = prayers[prayers.length - 1].createdAt;
-  try {
-    return new Intl.DateTimeFormat('es', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'America/Bogota',
-    }).format(new Date(dateStr));
-  } catch {
-    return new Date().toLocaleDateString('es-CO');
-  }
+  const date = prayers.length > 0 ? new Date(prayers[prayers.length - 1].createdAt) : new Date();
+  return new Intl.DateTimeFormat('es', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'America/Bogota',
+  }).format(date);
 };
+
+const MASTER_COVER = 'COVER';
+const MASTER_PRAYERS = 'PRAYERS';
+
+// El fondo va en un master para que la imagen se guarde una sola vez en el
+// archivo, sin importar cuántas láminas haya
+function defineMasters(pptx: pptxgen) {
+  const fallback = { color: 'FBF8F3' };
+  const cover = createSlideBackground('cover');
+  const content = createSlideBackground('content');
+  pptx.defineSlideMaster({
+    title: MASTER_COVER,
+    background: cover ? { data: cover } : fallback,
+  });
+  pptx.defineSlideMaster({
+    title: MASTER_PRAYERS,
+    background: content ? { data: content } : fallback,
+  });
+}
+
+function addCoverSlide(pptx: pptxgen, subtitle: string) {
+  const slide = pptx.addSlide({ masterName: MASTER_COVER });
+
+  const kickerY = 2.35;
+  // Líneas finas a ambos lados de "REUNIÓN DE"
+  for (const x of [2.15, 6.65]) {
+    slide.addShape(pptx.ShapeType.line, {
+      x,
+      y: kickerY + 0.25,
+      w: 1.2,
+      h: 0,
+      line: { color: COLOR_ACCENT, width: 1.25 },
+    });
+  }
+
+  slide.addText('REUNIÓN DE', {
+    x: 3.35,
+    y: kickerY,
+    w: 3.3,
+    h: 0.5,
+    align: 'center',
+    valign: 'middle',
+    fontFace: FONT_BODY,
+    fontSize: 20,
+    charSpacing: 6,
+    color: COLOR_MUTED,
+  });
+
+  slide.addText('Oración', {
+    x: 0.5,
+    y: 2.85,
+    w: SLIDE_W - 1,
+    h: 1.5,
+    align: 'center',
+    valign: 'middle',
+    fontFace: FONT_TITLE,
+    fontSize: 72,
+    color: COLOR_TEXT,
+  });
+
+  slide.addShape(pptx.ShapeType.line, {
+    x: (SLIDE_W - 0.9) / 2,
+    y: 4.55,
+    w: 0.9,
+    h: 0,
+    line: { color: COLOR_ACCENT, width: 2 },
+  });
+
+  slide.addText(subtitle, {
+    x: 0.8,
+    y: 4.75,
+    w: SLIDE_W - 1.6,
+    h: 0.5,
+    align: 'center',
+    valign: 'middle',
+    fontFace: FONT_BODY,
+    fontSize: 18,
+    color: COLOR_MUTED,
+  });
+
+  slide.addText('CONGREGADOS', {
+    x: 0.8,
+    y: SLIDE_H - 0.95,
+    w: SLIDE_W - 1.6,
+    h: 0.4,
+    align: 'center',
+    valign: 'middle',
+    fontFace: FONT_BODY,
+    fontSize: 11,
+    charSpacing: 4,
+    color: COLOR_MUTED,
+  });
+}
+
+function addPrayersSlide(pptx: pptxgen, prayers: PrayerForPptx[]) {
+  const slide = pptx.addSlide({ masterName: MASTER_PRAYERS });
+
+  const texts = prayers.map(getPrayerText);
+  // Fuente uniforme en la diapositiva: la mayor con la que quepa todo el grupo
+  const fontSize = resolveSlideFontSize(texts);
+  const { heights, tops, gap } = layoutSlideBlocks(texts, fontSize);
+
+  texts.forEach((text, idx) => {
+    if (idx > 0) {
+      // Trazo corto en ámbar a mitad de la separación, alineado con el texto
+      slide.addShape(pptx.ShapeType.line, {
+        x: MARGIN_X + 0.05,
+        // El cuadro de texto deja aire arriba (margen interno + interlineado):
+        // se baja un poco el trazo para que se vea centrado entre oraciones
+        y: tops[idx] - gap / 2 + SEPARATOR_OFFSET,
+        w: SEPARATOR_W,
+        h: 0,
+        line: { color: COLOR_ACCENT, width: 1.75 },
+      });
+    }
+
+    slide.addText(text, {
+      x: MARGIN_X,
+      y: tops[idx],
+      w: TEXT_W,
+      h: heights[idx],
+      fontFace: FONT_BODY,
+      fontSize,
+      color: COLOR_TEXT,
+      align: 'left',
+      valign: 'top',
+      lineSpacingMultiple: 1.05,
+      wrap: true,
+      fit: 'shrink',
+    });
+  });
+}
 
 export async function generatePrayersPptx(
   prayers: PrayerForPptx[],
@@ -222,161 +323,15 @@ export async function generatePrayersPptx(
   const pptx = new pptxgen();
   pptx.layout = SLIDE_LAYOUT;
 
-  // Palette definition
-  const COLOR_BG = '0F172A'; // Dark Slate / Navy
-  const COLOR_CARD_BG = '1E293B'; // Card surface
-  const COLOR_CARD_BORDER = '334155';
-  const COLOR_AMBER = 'D4A853'; // Gold/Amber accent
-  const COLOR_EMERALD = '10B981'; // Thanksgiving badge
-  const COLOR_TEXT_PRIMARY = 'FAF7F2'; // Cream text
-  const COLOR_TEXT_MUTED = '94A3B8'; // Muted text
+  defineMasters(pptx);
 
-  // 1. Portada (imagen a sangre completa)
-  const coverSlide = pptx.addSlide();
-  coverSlide.background = { color: COLOR_BG };
+  const dateLabel = formatCoverDate(prayers);
+  addCoverSlide(pptx, subtitleFilter ? `${dateLabel} — ${subtitleFilter}` : dateLabel);
 
-  const dateLabel = formatDateSpan(prayers);
-  const fullSub = subtitleFilter
-    ? `${dateLabel} — ${subtitleFilter}`
-    : `Congregados • ${dateLabel}`;
-
-  const coverImage = await loadCoverImage();
-
-  if (coverImage) {
-    // La portada es cuadrada (1254x1254): `w`/`h` deben conservar esa proporción
-    // porque pptxgenjs calcula el recorte con ellas; `sizing.cover` la escala y
-    // recorta hasta llenar la diapositiva 4:3 sin deformarla (12.5% arriba/abajo,
-    // zona navy sólido, el título queda centrado).
-    coverSlide.addImage({
-      data: coverImage,
-      x: 0,
-      y: 0,
-      w: COVER_ASPECT_BOX,
-      h: COVER_ASPECT_BOX,
-      sizing: { type: 'cover', w: SLIDE_W, h: SLIDE_H },
-    });
-  } else {
-    // Fallback tipográfico si la imagen no se pudo cargar
-    coverSlide.addText('✦', {
-      x: 1.0,
-      y: 1.8,
-      w: 8.0,
-      h: 0.6,
-      align: 'center',
-      fontSize: 32,
-      color: COLOR_AMBER,
-    });
-
-    coverSlide.addText('Reunión de Oración', {
-      x: 0.8,
-      y: 2.5,
-      w: 8.4,
-      h: 1.2,
-      align: 'center',
-      fontSize: 36,
-      bold: true,
-      color: COLOR_TEXT_PRIMARY,
-    });
-
-    coverSlide.addShape(pptx.ShapeType.line, {
-      x: 4.2,
-      y: 3.9,
-      w: 1.6,
-      h: 0,
-      line: { color: COLOR_AMBER, width: 2 },
-    });
+  for (const group of groupPrayersForSlides(prayers)) {
+    addPrayersSlide(pptx, group);
   }
 
-  // Fecha / subtítulo sobre la zona inferior (navy sólido en la portada)
-  coverSlide.addText(fullSub, {
-    x: 0.8,
-    y: SLIDE_H - 1.15,
-    w: SLIDE_W - 1.6,
-    h: 0.5,
-    align: 'center',
-    valign: 'middle',
-    fontSize: 15,
-    color: COLOR_TEXT_MUTED,
-  });
-
-  // 2. Group prayers into slides
-  const groupedSlides = groupPrayersForSlides(prayers);
-
-  groupedSlides.forEach((slidePrayers) => {
-    const slide = pptx.addSlide();
-    slide.background = { color: COLOR_BG };
-
-    const texts = slidePrayers.map(getPrayerText);
-    // Fuente uniforme en la diapositiva: la mayor con la que quepa todo el grupo.
-    const fontSize = resolveSlideFontSize(texts);
-    const { heights, startY } = layoutSlideCards(texts, fontSize);
-
-    let cardY = startY;
-
-    slidePrayers.forEach((prayer, idx) => {
-      const cardH = heights[idx];
-      const isThanks = prayer.type === 'THANKSGIVING';
-      const badgeColor = isThanks ? COLOR_EMERALD : COLOR_AMBER;
-      const badgeText = TYPE_LABELS[prayer.type] || 'ORACIÓN';
-
-      // Card Background
-      slide.addShape(pptx.ShapeType.roundRect, {
-        x: MARGIN_X,
-        y: cardY,
-        w: CARD_W,
-        h: cardH,
-        fill: { color: COLOR_CARD_BG },
-        line: { color: COLOR_CARD_BORDER, width: 1 },
-        rectRadius: 0.08,
-      });
-
-      // Badge sobre el borde superior de la tarjeta
-      const badgeW = 1.7;
-      const badgeH = 0.26;
-      const badgeX = MARGIN_X + CARD_PAD_X - 0.1;
-      const badgeY = cardY - badgeH / 2;
-
-      slide.addShape(pptx.ShapeType.roundRect, {
-        x: badgeX,
-        y: badgeY,
-        w: badgeW,
-        h: badgeH,
-        fill: { color: COLOR_CARD_BG },
-        line: { color: badgeColor, width: 1.5 },
-        rectRadius: 0.5,
-      });
-
-      slide.addText(badgeText, {
-        x: badgeX,
-        y: badgeY,
-        w: badgeW,
-        h: badgeH,
-        fontSize: FONT_SIZE_BADGE,
-        bold: true,
-        color: badgeColor,
-        align: 'center',
-        valign: 'middle',
-      });
-
-      // Texto de la oración: ocupa la tarjeta completa menos el relleno
-      slide.addText(texts[idx], {
-        x: MARGIN_X + CARD_PAD_X,
-        y: cardY + CARD_PAD_TOP,
-        w: TEXT_W,
-        h: cardH - CARD_PAD_TOP - CARD_PAD_BOTTOM,
-        fontSize,
-        color: COLOR_TEXT_PRIMARY,
-        align: 'left',
-        valign: 'middle',
-        wrap: true,
-        fit: 'shrink',
-      });
-
-      cardY += cardH + CARD_GAP;
-    });
-  });
-
-  // File Download
   const fileName = `oraciones-${new Date().toISOString().split('T')[0]}.pptx`;
   await pptx.writeFile({ fileName });
 }
