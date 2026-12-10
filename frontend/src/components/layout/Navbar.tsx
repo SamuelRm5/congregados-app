@@ -21,27 +21,6 @@ export default function Navbar() {
 
           {/* Desktop nav */}
           <nav className="hidden md:flex items-center gap-1">
-            {/* <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                `px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  isActive ? 'bg-white/10 text-white' : 'text-white/70 hover:text-white hover:bg-white/5'
-                }`
-              }
-            >
-              Inicio
-            </NavLink>
-            <NavLink
-              to="/announcements"
-              className={({ isActive }) =>
-                `px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  isActive ? 'bg-white/10 text-white' : 'text-white/70 hover:text-white hover:bg-white/5'
-                }`
-              }
-            >
-              Anuncios
-            </NavLink> */}
             <NavLink
               to="/prayers"
               className={({ isActive }) =>
@@ -74,29 +53,6 @@ export default function Navbar() {
       {/* Mobile menu */}
       {menuOpen && (
         <div className="md:hidden border-t border-white/10 px-4 py-3 space-y-1">
-          <NavLink
-            to="/"
-            end
-            onClick={() => setMenuOpen(false)}
-            className={({ isActive }) =>
-              `block px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                isActive ? 'bg-white/10' : 'text-white/70 hover:bg-white/5 hover:text-white'
-              }`
-            }
-          >
-            Inicio
-          </NavLink>
-          <NavLink
-            to="/announcements"
-            onClick={() => setMenuOpen(false)}
-            className={({ isActive }) =>
-              `block px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                isActive ? 'bg-white/10' : 'text-white/70 hover:bg-white/5 hover:text-white'
-              }`
-            }
-          >
-            Anuncios
-          </NavLink>
           <NavLink
             to="/prayers"
             onClick={() => setMenuOpen(false)}

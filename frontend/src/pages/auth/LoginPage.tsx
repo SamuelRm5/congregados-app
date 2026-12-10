@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { FishSymbol } from 'lucide-react';
+import { isAxiosError } from 'axios';
 import { useAuth } from '../../contexts/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -8,13 +9,12 @@ import Input from '../../components/ui/Input';
 export default function LoginPage() {
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to="/app/songs" replace />;
+    return <Navigate to="/app/prayers" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -22,10 +22,15 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
-      navigate('/app/songs');
-    } catch {
-      setError('Correo o contraseña incorrectos.');
+      await login(password);
+      navigate('/app/prayers');
+    } catch (err) {
+      const status = isAxiosError(err) ? err.response?.status : undefined;
+      setError(
+        status === 429
+          ? 'Demasiados intentos. Espera unos minutos.'
+          : 'Contraseña incorrecta.',
+      );
     } finally {
       setLoading(false);
     }
@@ -47,21 +52,13 @@ export default function LoginPage() {
         <div className="bg-white rounded-2xl shadow-sm border border-navy/10 p-6 space-y-4">
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
-              label="Correo electrónico"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@congregados.com"
-              autoComplete="email"
-              required
-            />
-            <Input
               label="Contraseña"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               autoComplete="current-password"
+              autoFocus
               required
             />
             {error && (

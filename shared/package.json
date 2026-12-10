@@ -1,9 +1,0 @@
-{
-  "name": "@congregados/shared",
-  "version": "1.0.0",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
-  "scripts": {
-    "build": "echo 'shared: solo tipos, nada que compilar'"
-  }
-}

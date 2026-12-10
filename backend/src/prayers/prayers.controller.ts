@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AuthGuard } from '../auth/guards/auth.guard';
 import { PrayersService } from './prayers.service';
 import { CreatePrayerDto } from './dto/create-prayer.dto';
 
@@ -24,13 +24,13 @@ export class PrayersController {
     return this.prayersService.create(dto);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AuthGuard)
   @Post(':id/format')
   format(@Param('id', ParseIntPipe) id: number) {
     return this.prayersService.formatById(id);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AuthGuard)
   @Get()
   findAll(
     @Query('from') from?: string,

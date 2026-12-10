@@ -1,60 +1,27 @@
-import {
-  Injectable,
-  UnauthorizedException,
-  ConflictException,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
-import { UsersService } from '../users/users.service';
-import { LoginDto } from './dto/login.dto';
-import { RegisterDto } from './dto/register.dto';
+import { createHash, timingSafeEqual } from 'crypto';
 
 @Injectable()
 export class AuthService {
   constructor(
-    private usersService: UsersService,
+    private configService: ConfigService,
     private jwtService: JwtService,
   ) {}
 
-  async register(dto: RegisterDto) {
-    const existing = await this.usersService.findByEmail(dto.email);
-    if (existing) {
-      throw new ConflictException('Email already in use');
+  login(password: string) {
+    const expected = this.configService.getOrThrow<string>('ACCESS_PASSWORD');
+    // Se comparan hashes de igual longitud para que el tiempo de respuesta
+    // no revele cuántos caracteres coinciden
+    const valid = timingSafeEqual(this.hash(password), this.hash(expected));
+    if (!valid) {
+      throw new UnauthorizedException('Contraseña incorrecta');
     }
-
-    const passwordHash = await bcrypt.hash(dto.password, 10);
-    const user = await this.usersService.create({
-      email: dto.email,
-      password: passwordHash,
-      name: dto.name,
-    });
-
-    const token = this.signToken(user.id, user.email);
-    return {
-      accessToken: token,
-      user: { id: user.id, email: user.email, name: user.name },
-    };
+    return { accessToken: this.jwtService.sign({ sub: 'admin' }) };
   }
 
-  async login(dto: LoginDto) {
-    const user = await this.usersService.findByEmail(dto.email);
-    if (!user) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    const passwordValid = await bcrypt.compare(dto.password, user.password);
-    if (!passwordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    const token = this.signToken(user.id, user.email);
-    return {
-      accessToken: token,
-      user: { id: user.id, email: user.email, name: user.name },
-    };
-  }
-
-  private signToken(userId: number, email: string): string {
-    return this.jwtService.sign({ sub: userId, email });
+  private hash(value: string): Buffer {
+    return createHash('sha256').update(value).digest();
   }
 }
