@@ -16,6 +16,7 @@ import { AuthGuard } from '../auth/guards/auth.guard';
 import { PrayersService } from './prayers.service';
 import { CreatePrayerDto } from './dto/create-prayer.dto';
 import { UpdatePrayerDto } from './dto/update-prayer.dto';
+import { DeletePrayersBeforeDto } from './dto/delete-prayers-before.dto';
 
 @Controller('prayers')
 export class PrayersController {
@@ -38,6 +39,12 @@ export class PrayersController {
   @Patch(':id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePrayerDto) {
     return this.prayersService.update(id, dto);
+  }
+
+  @UseGuards(AuthGuard)
+  @Delete()
+  removeUpTo(@Query() query: DeletePrayersBeforeDto) {
+    return this.prayersService.removeUpTo(query.before);
   }
 
   @UseGuards(AuthGuard)

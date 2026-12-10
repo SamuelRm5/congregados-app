@@ -150,6 +150,16 @@ Oración: "${body}"`;
     }
   }
 
+  // Borra todas las oraciones creadas hasta el final del día indicado (inclusive)
+  async removeUpTo(date: string): Promise<{ deleted: number }> {
+    const result = await this.prayersRepository
+      .createQueryBuilder()
+      .delete()
+      .where('createdAt <= :to', { to: bogotaEndOfDay(date) })
+      .execute();
+    return { deleted: result.affected ?? 0 };
+  }
+
   async findAll(params: {
     from?: string;
     to?: string;

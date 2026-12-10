@@ -6,6 +6,7 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
 import PrayerCard from '../../components/prayers/PrayerCard';
+import DeleteOldPrayers from '../../components/prayers/DeleteOldPrayers';
 import { generatePrayersPptx } from '../../lib/exportPrayersToPptx';
 import type { Prayer, PrayersResponse } from '../../types/prayer';
 
@@ -98,6 +99,12 @@ export default function PrayersAdminPage() {
 
   const totalPages = Math.ceil(total / LIMIT);
   const hasFilters = from || to || typeFilter;
+
+  // Tras un borrado masivo la página actual puede quedar vacía: se vuelve a la primera
+  const handleBulkDeleted = () => {
+    if (page === 1) fetchPrayers();
+    else setPage(1);
+  };
 
   const clearFilters = () => {
     setFrom('');
@@ -241,6 +248,8 @@ export default function PrayersAdminPage() {
           )}
         </>
       )}
+
+      <DeleteOldPrayers onDeleted={handleBulkDeleted} />
     </div>
   );
 }
