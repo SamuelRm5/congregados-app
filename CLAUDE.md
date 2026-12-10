@@ -62,6 +62,7 @@ cd backend && npm run test:e2e     # E2E tests (jest-e2e.json config)
 - Only one table: `prayers` (entity at `backend/src/entities/prayer.entity.ts`)
 - TypeORM `synchronize: true` outside production; it never drops tables
 - `backend/sql/drop-legacy-tables.sql` removes the tables of retired modules (run once per database, manually)
+- `backend/sql/add-prayer-excluded.sql` adds the `excluded` column (needed in production, where synchronize is off)
 
 ## Skills (`.claude/skills/`)
 

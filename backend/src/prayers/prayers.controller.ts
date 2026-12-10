@@ -1,9 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -12,6 +15,7 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PrayersService } from './prayers.service';
 import { CreatePrayerDto } from './dto/create-prayer.dto';
+import { UpdatePrayerDto } from './dto/update-prayer.dto';
 
 @Controller('prayers')
 export class PrayersController {
@@ -28,6 +32,19 @@ export class PrayersController {
   @Post(':id/format')
   format(@Param('id', ParseIntPipe) id: number) {
     return this.prayersService.formatById(id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Patch(':id')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePrayerDto) {
+    return this.prayersService.update(id, dto);
+  }
+
+  @UseGuards(AuthGuard)
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.prayersService.remove(id);
   }
 
   @UseGuards(AuthGuard)

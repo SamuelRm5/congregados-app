@@ -1,159 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Heart,
-  Calendar,
-  Filter,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Check,
-  Loader2,
-  AlertTriangle,
-  Sparkles,
-  Presentation,
-} from 'lucide-react';
+import { Heart, Filter, ChevronLeft, ChevronRight, Loader2, Presentation } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../../lib/api';
 import Card from '../../components/ui/Card';
-import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
+import PrayerCard from '../../components/prayers/PrayerCard';
 import { generatePrayersPptx } from '../../lib/exportPrayersToPptx';
-
-interface Prayer {
-  id: number;
-  type: 'THANKSGIVING' | 'REQUEST';
-  body: string;
-  formattedBody: string | null;
-  name: string | null;
-  createdAt: string;
-}
-
-interface PrayersResponse {
-  data: Prayer[];
-  total: number;
-  page: number;
-  limit: number;
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  THANKSGIVING: 'Agradecimiento',
-  REQUEST: 'Petición',
-};
+import type { Prayer, PrayersResponse } from '../../types/prayer';
 
 const LIMIT = 20;
-
-const formatDate = (dateStr: string) =>
-  new Intl.DateTimeFormat('es', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'America/Bogota',
-  }).format(new Date(dateStr));
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
-
-  return (
-    <button
-      onClick={handleCopy}
-      title="Copiar oración formateada"
-      className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border transition-all duration-200 ${
-        copied
-          ? 'bg-green-50 border-green-300 text-green-700'
-          : 'bg-white border-navy/20 text-navy/60 hover:border-amber hover:text-amber'
-      }`}
-    >
-      {copied ? (
-        <>
-          <Check className="w-3.5 h-3.5" />
-          Copiado
-        </>
-      ) : (
-        <>
-          <Copy className="w-3.5 h-3.5" />
-          Copiar
-        </>
-      )}
-    </button>
-  );
-}
-
-function FormatButton({
-  id,
-  onFormatted,
-}: {
-  id: number;
-  onFormatted: (prayer: Prayer) => void;
-}) {
-  const [loading, setLoading] = useState(false);
-
-  const handleFormat = () => {
-    setLoading(true);
-    api
-      .post<Prayer>(`/prayers/${id}/format`)
-      .then((r) => onFormatted(r.data))
-      .catch(() => toast.error('No se pudo formatear la oración'))
-      .finally(() => setLoading(false));
-  };
-
-  return (
-    <button
-      onClick={handleFormat}
-      disabled={loading}
-      className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border bg-white border-amber/40 text-amber hover:bg-amber/5 transition-all duration-200 disabled:opacity-60"
-    >
-      {loading ? (
-        <>
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          Formateando...
-        </>
-      ) : (
-        <>
-          <Sparkles className="w-3.5 h-3.5" />
-          Formatear
-        </>
-      )}
-    </button>
-  );
-}
-
-function FormattedBody({
-  prayer,
-  onFormatted,
-}: {
-  prayer: Prayer;
-  onFormatted: (prayer: Prayer) => void;
-}) {
-  if (prayer.formattedBody === null) {
-    return <FormatButton id={prayer.id} onFormatted={onFormatted} />;
-  }
-
-  if (prayer.formattedBody === 'SIN COHERENCIA') {
-    return (
-      <div className="flex items-center gap-2 text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-sm">
-        <AlertTriangle className="w-4 h-4 shrink-0" />
-        <span className="font-medium">Sin coherencia — revisar oración original</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <p className="text-navy leading-relaxed flex-1">{prayer.formattedBody}</p>
-      <CopyButton text={prayer.formattedBody} />
-    </div>
-  );
-}
 
 export default function PrayersAdminPage() {
   const [prayers, setPrayers] = useState<Prayer[]>([]);
@@ -186,10 +42,13 @@ export default function PrayersAdminPage() {
     fetchPrayers();
   }, [fetchPrayers]);
 
-  const handleFormatted = useCallback((updated: Prayer) => {
-    setPrayers((prev) =>
-      prev.map((p) => (p.id === updated.id ? updated : p)),
-    );
+  const handleUpdated = useCallback((updated: Prayer) => {
+    setPrayers((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  }, []);
+
+  const handleDeleted = useCallback((id: number) => {
+    setPrayers((prev) => prev.filter((p) => p.id !== id));
+    setTotal((prev) => prev - 1);
   }, []);
 
   const handleExportPptx = async () => {
@@ -209,11 +68,12 @@ export default function PrayersAdminPage() {
       if (typeFilter) params.type = typeFilter;
 
       const res = await api.get<PrayersResponse>('/prayers', { params });
-      const allMatchingPrayers = res.data.data;
+      // Ya vienen en orden de llegada; solo se quitan las marcadas para no salir
+      const allMatchingPrayers = res.data.data.filter((p) => !p.excluded);
 
       if (allMatchingPrayers.length === 0) {
         toast.dismiss(toastId);
-        toast.error('No se encontraron oraciones con los filtros actuales');
+        toast.error('No hay oraciones incluidas con los filtros actuales');
         setExporting(false);
         return;
       }
@@ -344,32 +204,12 @@ export default function PrayersAdminPage() {
         <>
           <div className="space-y-4">
             {prayers.map((prayer) => (
-              <Card key={prayer.id} className="p-5">
-                {/* Header */}
-                <div className="flex items-center justify-between mb-4">
-                  <Badge variant={prayer.type === 'THANKSGIVING' ? 'amber' : 'default'}>
-                    {TYPE_LABELS[prayer.type]}
-                  </Badge>
-                  <div className="flex items-center gap-1.5 text-xs text-navy/45">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {formatDate(prayer.createdAt)}
-                  </div>
-                </div>
-
-                {/* Formatted body */}
-                <FormattedBody prayer={prayer} onFormatted={handleFormatted} />
-
-                {/* Divider + original */}
-                <div className="mt-4 pt-3 border-t border-navy/8">
-                  <p className="text-xs text-navy/40 mb-1">Original</p>
-                  <p className="text-sm text-navy/55 leading-relaxed whitespace-pre-wrap">
-                    {prayer.body}
-                  </p>
-                  {prayer.name && (
-                    <p className="mt-2 text-xs text-navy/40 italic">— {prayer.name}</p>
-                  )}
-                </div>
-              </Card>
+              <PrayerCard
+                key={prayer.id}
+                prayer={prayer}
+                onUpdated={handleUpdated}
+                onDeleted={handleDeleted}
+              />
             ))}
           </div>
 

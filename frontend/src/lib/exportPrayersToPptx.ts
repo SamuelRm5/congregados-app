@@ -201,7 +201,8 @@ async function loadCoverImage(): Promise<string | null> {
 
 const formatDateSpan = (prayers: PrayerForPptx[]): string => {
   if (prayers.length === 0) return new Date().toLocaleDateString('es-CO');
-  const dateStr = prayers[0].createdAt;
+  // Llegan en orden de creación: la fecha de portada es la de la más reciente
+  const dateStr = prayers[prayers.length - 1].createdAt;
   try {
     return new Intl.DateTimeFormat('es', {
       day: 'numeric',

@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { generateText } from 'ai';
 import { Prayer } from '../entities/prayer.entity';
 import { CreatePrayerDto } from './dto/create-prayer.dto';
+import { UpdatePrayerDto } from './dto/update-prayer.dto';
 
 // Bogotá es UTC-5: el inicio del día en Bogotá equivale a 05:00 UTC
 function bogotaStartOfDay(dateStr: string): Date {
@@ -128,6 +129,27 @@ Oración: "${body}"`;
     }
   }
 
+  async update(id: number, dto: UpdatePrayerDto): Promise<Prayer> {
+    const prayer = await this.prayersRepository.findOne({ where: { id } });
+    if (!prayer) {
+      throw new NotFoundException(`Oración ${id} no encontrada`);
+    }
+    if (dto.formattedBody !== undefined) {
+      prayer.formattedBody = dto.formattedBody.trim() || null;
+    }
+    if (dto.excluded !== undefined) {
+      prayer.excluded = dto.excluded;
+    }
+    return this.prayersRepository.save(prayer);
+  }
+
+  async remove(id: number): Promise<void> {
+    const result = await this.prayersRepository.delete(id);
+    if (!result.affected) {
+      throw new NotFoundException(`Oración ${id} no encontrada`);
+    }
+  }
+
   async findAll(params: {
     from?: string;
     to?: string;
@@ -139,7 +161,9 @@ Oración: "${body}"`;
 
     const qb = this.prayersRepository
       .createQueryBuilder('prayer')
-      .orderBy('prayer.createdAt', 'DESC')
+      // Orden de llegada: es el mismo orden en que salen en el PowerPoint
+      .orderBy('prayer.createdAt', 'ASC')
+      .addOrderBy('prayer.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
 

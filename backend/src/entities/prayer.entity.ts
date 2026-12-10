@@ -27,6 +27,10 @@ export class Prayer {
   @Column({ nullable: true, length: 100 })
   name: string;
 
+  // Oraciones marcadas así se conservan pero no salen en el PowerPoint
+  @Column({ default: false })
+  excluded: boolean;
+
   @CreateDateColumn()
   createdAt: Date;
 }
